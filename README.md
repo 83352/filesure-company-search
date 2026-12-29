@@ -2,6 +2,8 @@
 
 Finds the right company in a list of 600 made-up companies, even when the name is misspelt, out of date or half typed.
 
+**Live page:** https://filesure-company-search-seven-ivory.vercel.app
+
 **Guiding rule:** we don't guess the one company someone means. We show the companies they could be looking for, with enough detail to recognise the right one.
 
 ## Run it
