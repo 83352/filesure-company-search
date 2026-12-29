@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Company search | FileSure</title>
+  <meta name="description" content="Find an Indian company by its name, old name or company number, even with a spelling mistake.">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/geist.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="src/styles.css">
+  <script type="module" src="src/app.js"></script>
+</head>
+<body>
+  <svg hidden>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V4h11v1"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+  </svg>
+
+  <a class="skip" href="#results">Skip to results</a>
+
+  <header class="masthead wrap">
+    <h1>Company search</h1>
+    <p>Search by name, old name or company number. Spelling mistakes are fine.</p>
+  </header>
+
+  <main>
+    <div class="toolbar" id="toolbar">
+      <form class="wrap controls" id="form" role="search">
+        <div class="searchbox" id="searchbox">
+          <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+          <input id="query" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"
+            aria-label="Company name, old name or company number" aria-describedby="notes" placeholder="Name, old name or company number">
+          <button type="button" class="icon-button" id="clear-query" aria-label="Clear search" hidden><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+          <div class="recent" id="recent" hidden></div>
+        </div>
+        <div class="select">
+          <select id="state" aria-label="State"></select>
+          <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+        </div>
+        <div class="select">
+          <select id="status" aria-label="Status"></select>
+          <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+        </div>
+      </form>
+      <div class="wrap summary" id="summary">
+        <div id="notes"></div>
+        <div class="total"><span id="total"></span><button type="button" class="link" id="reset" hidden>Reset</button></div>
+      </div>
+    </div>
+
+    <section class="wrap" id="results" tabindex="-1" aria-label="Results"></section>
+    <p class="sr-only" id="announce" role="status"></p>
+    <noscript><p class="wrap">This page needs JavaScript to search the company list.</p></noscript>
+  </main>
+
+  <footer class="wrap">Sample list of 600 made-up companies. No real company is shown here.</footer>
+
+  <dialog id="details" aria-labelledby="details-name"></dialog>
+</body>
+</html>
