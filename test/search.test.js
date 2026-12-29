@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseCompanies, STATUSES } from '../src/data.js';
 import { createSearch, MAX_QUERY } from '../src/search.js';
-import { toWords } from '../src/text.js';
+import { numberDifference, toWords } from '../src/text.js';
 
 const companies = parseCompanies(readFileSync(new URL('../data/companies.csv', import.meta.url), 'utf8'));
 const search = createSearch(companies);
@@ -90,6 +90,113 @@ test('A13 a typed state filters', () => {
   equal(search('Karnataka').companies.length, 62);
   equal(search('Tamil Nadu').companies.length, 52);
 });
+test('A13, A14 the page can say what a typed state or year did', () => {
+  deepEqual(note(search('Manthan Logistics Karnatka 1994'), 'narrowed'), { type: 'narrowed', states: ['Karnataka'], statuses: [], dates: ['1994'], except: [] });
+  equal(note(search('Manthan Logistics'), 'narrowed'), undefined);
+});
+test('A17 a typed status filters', () => {
+  for (const [q, status] of [['Manthan active', 'Active'], ['Manthan strike off', 'Strike Off'], ['Manthan struck-off', 'Strike Off'], ['Manthan amalgamated', 'Amalgamated'], ['Manthan under liquidation', 'Under Liquidation']]) {
+    deepEqual(numbers(search(q)), numbers(search('Manthan', { status })), q);
+    deepEqual(note(search(q), 'narrowed').statuses, [status], q);
+  }
+  equal(search('Strike off').companies.length, companies.filter((c) => c.status === 'Strike Off').length);
+});
+test('A2, A6 a full name keeps exact and similar names apart', () => {
+  const titles = (q) => search(q).groups.map((g) => g.title);
+  deepEqual(titles('Manthan Logistics Private Limited'), ['5 companies with exactly this name', '2 with a similar name']);
+  deepEqual(titles('Manthan Logistics Pvt Ltd Telangana'), ['']); // both are exact, so nothing to separate
+  deepEqual(titles('Manthan Logistics Limited'), ['1 company with exactly this name', '6 with a similar name']);
+  deepEqual(titles('Manthan Logistics'), ['']);
+  for (const c of companies) {
+    const r = search(c.name);
+    deepEqual(r.groups.flatMap((g) => g.companies), r.companies, c.name);
+  }
+});
+test('A18 "not active" means every other status', () => {
+  const others = numbers(search('Manthan')).filter((n) => companies.find((c) => c.number === n).status !== 'Active');
+  equal(others.length, 15);
+  for (const q of ['Manthan not active', 'Manthan inactive', 'Manthan non-active', 'manthan NOT Active', 'Manthan no longer active', 'not active Manthan', 'Manthan not act']) {
+    deepEqual(numbers(search(q)), others, q);
+    deepEqual(note(search(q), 'narrowed').except, ['Active'], q);
+    equal(note(search(q), 'ignored'), undefined, q);
+  }
+  ok(search('Manthan not struck off').companies.every((c) => c.status !== 'Strike Off'));
+  equal(search('inactive').companies.length, companies.filter((c) => c.status !== 'Active').length);
+  for (const q of ['Manthan not in Kerala', 'Manthan not Kerala', 'Manthan not KL', 'Manthan not in Kerela']) {
+    const r = search(q);
+    ok(r.companies.length > 20 && r.companies.every((c) => c.state !== 'Kerala'), q);
+  }
+});
+test('A18 "not active" with a status filter', () => {
+  ok(search('Manthan not active', { status: 'Strike Off' }).companies.every((c) => c.status === 'Strike Off'));
+  const r = search('Manthan not active', { status: 'Active' });
+  deepEqual(note(r, 'conflict'), { type: 'conflict', field: 'status', typed: 'not Active', picked: 'Active', query: 'Manthan' });
+  ok(r.companies.length && r.companies.every((c) => c.status !== 'Active'));
+});
+test('A19 a name with a number, or part of one', () => {
+  for (const q of ['Manthan Logistics 100685', '100685 Manthan Logistics', 'Manthn Logistics 100685', 'Manthan 100685', 'Harbourly 100685', 'Manthan Logistics U16488TG', 'company number 100685', `Manthan Logistics ${D1}`]) {
+    deepEqual(numbers(search(q)), [D1], q);
+  }
+  for (const c of companies) deepEqual(numbers(search(`${c.name} ${c.number.slice(-6)}`)), [c.number]);
+});
+test('A19 a name and a number that do not belong together', () => {
+  const groups = (q, f) => search(q, f).groups.map((g) => [g.title, g.companies.length]);
+  deepEqual(groups('Everline 100685'), [['Company with this number', 1], ['Everline companies', 27]]);
+  deepEqual(groups('Manthan Logistics 100686'), [['Manthan Logistics companies', 7]]);
+  deepEqual(groups('Manthan Logistics U16488TG1997PTC100686'), [['Closest company number', 1], ['Manthan Logistics companies', 7]]);
+  deepEqual(groups('Manthan Logistics 100685', { state: 'Kerala' })[0], ['Company with this number', 1]);
+  deepEqual(numbers(search('Tata Motors 100685')), [D1]);
+  equal(search('Tata Motors 100686').kind, 'none');
+});
+test('A20 a typed month or full date filters', () => {
+  for (const q of ['10/1997', '10-1997', '10.1997', '1997-10', 'Oct 1997', 'october, 1997', '23/10/1997', '23-10-1997', '1997-10-23', '23 Oct 1997', '23rd October 1997']) {
+    deepEqual(numbers(search(`Manthan Logistics ${q}`)), [D1], q);
+  }
+  equal(search('03/1997').companies.length, companies.filter((c) => c.incorporated.startsWith('1997-03')).length);
+  equal(search('3/1997').companies.length, search('March 1997').companies.length);
+  deepEqual(note(search('Manthan Logistics 13/1997'), 'ignored').words, ['13']);
+  for (const q of ['Manthan Logistics 10/', 'Manthan Logistics 10/19']) {
+    equal(search(q).companies.length, 7, q);
+    ok(note(search(q), 'half-date'), q);
+  }
+});
+test('A20 the wrong month offers the same year first', () => {
+  const r = search('Manthan Logistics 03/1997');
+  equal(r.kind, 'suggest');
+  equal(r.message.where, ' from March 1997');
+  deepEqual(r.groups.map((g) => [g.title, g.companies.length]), [['Manthan Logistics from 1997', 1], ['Manthan Logistics from other dates', 6]]);
+  equal(r.companies[0].number, D1);
+});
+test('A21 "companies in" a state is the same as the state filter', () => {
+  const forms = {
+    Kerala: ['companies in kerala', 'Kerala companies', 'all companies in Kerala', 'companies registered in Kerala', 'companies in KL', 'companies in kerla'],
+    'Tamil Nadu': ['companies in tamil nadu', 'companies in tamilnadu', 'companies in TN', 'companies in tn', 'TN', 'tamilnadu', 'companies in tamil naadu', 'Tamil Nadu'],
+    Karnataka: ['companies in KA', 'companies in ka'],
+    Telangana: ['companies in TS', 'companies in TG'],
+    'West Bengal': ['companies in west b', 'westbengal', 'WB'],
+  };
+  for (const [state, queries] of Object.entries(forms)) {
+    for (const q of queries) deepEqual(numbers(search(q)), numbers(search('', { state })), q);
+  }
+  equal(search('active companies in kerala').companies.length, search('', { state: 'Kerala', status: 'Active' }).companies.length);
+  same('Manthan in TN', 'Manthan Tamil Nadu');
+  ok(names(search('West b'))[0].startsWith('Westbrooke'));
+  ok(names(search('Ka'))[0].startsWith('Kaveriya'));
+});
+test('A21 results never vanish while "companies in ..." is typed', () => {
+  for (const state of ['Tamil Nadu', 'West Bengal', 'Uttar Pradesh', 'Kerala', 'Karnataka', 'Maharashtra', 'Delhi']) {
+    for (let i = 1; i <= state.length; i++) {
+      const r = search(`companies in ${state.slice(0, i)}`);
+      equal(r.kind, 'list', state.slice(0, i));
+      ok(r.companies.some((c) => c.state === state), state.slice(0, i));
+    }
+  }
+  equal(search('companies in').companies.length, 600);
+});
+test('A21 a place that is not in the list', () => {
+  deepEqual(search('companies in Punjab').message, { type: 'place', place: 'Punjab' });
+  equal(search('companies in Mumbai').message.type, 'city');
+});
 test('A14 a typed year filters', () => deepEqual(numbers(search('Manthan Logistics 1997')), [D1]));
 
 for (const [id, typed, right] of [
@@ -159,6 +266,22 @@ test('D4 every number is found with one wrong last digit', () => {
   }
 });
 test('D4 a number far from everything has no suggestion', () => equal(search('U00000XX1900PTC000000').kind, 'none'));
+test('D4 the page can mark what is different', () => {
+  const kinds = (typed) => {
+    const { typed: inTyped, actual, ...counts } = search(typed).differences[D1];
+    return [inTyped, actual, Object.entries(counts).filter(([, n]) => n).flat()];
+  };
+  deepEqual(kinds('U16488TG1997PTC100686'), [[20], [20], ['different', 1]]);
+  deepEqual(kinds('U16488TG197PTC100685'), [[], [9], ['missing', 1]]);
+  deepEqual(kinds('U16488TG1997PCT100685'), [[14, 13], [14, 13], ['swapped', 1]]);
+  deepEqual(numberDifference('AB1', 'AB1'), { typed: [], actual: [], different: 0, missing: 0, extra: 0, swapped: 0 });
+});
+test('D5, D9 a corrected number is never silent', () => {
+  equal(search(D1).notes.length + search(`CIN: ${D1}`).notes.length + search(`CIN No.${D1} dated 2020`).notes.length, 0);
+  equal(search('U16488 TG 1997 PTC 100685').notes.length, 0);
+  ok(note(search('U16488TG1997PTC1OO685'), 'number-letters'));
+  deepEqual(note(search(`${D1}5`), 'number-extra'), { type: 'number-extra', number: D1, length: 22 });
+});
 test('D6 the last 6 digits are enough', () => deepEqual(numbers(search('100685')), [D1]));
 test('D7 a half-typed number', () => deepEqual(numbers(search('U16488TG')), [D1]));
 
@@ -179,8 +302,23 @@ test('F2 right name, wrong state', () => {
   }
 });
 test('F3 two states ask the user to keep one', () => {
-  deepEqual(note(search('Manthan Logistics Karnataka Kerala'), 'two-states').states, ['Karnataka', 'Kerala']);
-  ok(note(search('Manthan Logistics Karnataka', { state: 'Kerala' }), 'two-states'));
+  deepEqual(note(search('Manthan Logistics Karnataka Kerala'), 'two-choices').choices, ['Karnataka', 'Kerala']);
+});
+test('F3 a typed state or status beats the filter, and the other one is offered', () => {
+  const state = search('Manthan Karnataka', { state: 'Kerala' });
+  ok(state.companies.every((c) => c.state === 'Karnataka'));
+  deepEqual(note(state, 'conflict'), { type: 'conflict', field: 'state', typed: 'Karnataka', picked: 'Kerala', query: 'Manthan' });
+  equal(note(search('Manthan New Delhi', { state: 'Kerala' }), 'conflict').query, 'Manthan');
+  equal(note(search('Manthan struck off', { status: 'Active' }), 'conflict').query, 'Manthan');
+  equal(note(search('Manthan Karnataka', { state: 'Karnataka' }), 'conflict'), undefined);
+});
+test('F2 only the full name starts open', () => {
+  deepEqual(search('Kaveriya Trading Delhi').groups.map((g) => Boolean(g.open)), [true, false, false]);
+  ok(search('Chandika Foods').groups.every((g) => !g.open));
+});
+test('F5 a mistyped number outside the filters clears them', () => {
+  equal(search('U16488TG1997PTC100686', { state: 'Kerala' }).filtersReset, true);
+  equal(search('U16488TG1997PTC100686', { state: 'Telangana' }).filtersReset, false);
 });
 test('F5 an exact number beats the filters', () => {
   const r = search(D1, { state: 'Kerala' });
@@ -231,7 +369,16 @@ test('G8 code is treated as text', () => equal(search('<script>alert(1)</script>
 test('G9 an unknown extra word is ignored, and the page can say so', () => {
   const r = search('Manthan Logistics Mumbai');
   equal(r.companies.length, 7);
-  deepEqual(note(r, 'ignored').words, ['Mumbai']);
+  deepEqual(note(search('Manthan Logistics Paris'), 'ignored').words, ['Paris']);
+});
+test('G10 a city is answered with its state', () => {
+  const r = search('Manthan Logistics Mumbai');
+  deepEqual(note(r, 'city'), { type: 'city', city: 'Mumbai', state: 'Maharashtra', inState: 1, query: 'Manthan Logistics' });
+  equal(search('Manthan Logistics', { state: 'Maharashtra' }).companies.length, 1);
+  equal(note(search('Manthan Logistics Mumbai', { state: 'Kerala' }), 'city').inState, null);
+  equal(note(search('Manthan Logistics Navi Mumbai'), 'city').city, 'Navi Mumbai');
+  deepEqual(search('Bangalore').message, { type: 'city', city: 'Bangalore', state: 'Karnataka' });
+  equal(search('Mumbai Maharashtra').companies.length, search('Maharashtra').companies.length);
 });
 
 test('Every company is found by its own name and by its old name', () => {

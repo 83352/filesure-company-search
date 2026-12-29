@@ -6,8 +6,8 @@
 // Steps: 1. clean up the input  2. company number?  3. work out what each word means
 //        4. find and rank matches  5. if nothing matches, build "Did you mean?" groups
 
-import { STATE_CODES, STATUSES } from './data.js';
-import { editDistance, soundOf, titleCase, toWords } from './text.js';
+import { CITY_STATES, STATE_ALIASES, STATE_CODES, STATUSES } from './data.js';
+import { dateText, editDistance, numberDifference, soundOf, takeDates, titleCase, toWords } from './text.js';
 
 export const MAX_QUERY = 200;
 export const MAX_NUMBER_MISTAKES = 4; // chosen by scripts/check-number-limit.mjs
@@ -16,8 +16,25 @@ const NEARLY_COMPLETE_NUMBER = 17; // of 21 characters; shorter means "still typ
 // Words in so many names that they never decide a match on their own.
 export const ENDINGS = new Set(['private', 'limited', 'india']);
 const SHORT_ENDINGS = { pvt: 'private', ltd: 'limited' };
-const FILLER = new Set(['the', 'and', 'of', 'company', 'co']);
+const FILLER = new Set([
+  'the', 'and', 'of', 'co', 'company', 'companies', 'all', 'with', 'at', 'is', 'are', 'that', 'which',
+  'registered', 'incorporated', 'dated', 'state', 'status', 'number', 'no', 'cin',
+]);
+const isCompanyWord = (word) => word.length >= 5 && ['company', 'companies'].some((c) => c.startsWith(word)); // "compani"
+const PLACE_WORDS = new Set(['in', 'from']); // "companies in Kerala"
+const NOT_WORDS = new Set(['not', 'non', 'except', 'excluding']);
+const NOT = "(?:not|non|no\\s+longer|isn['’]?t|except|excluding)[\\s-]+";
 
+// Ways of typing each status, half-typed ones included.
+const STATUS_WORDS = {
+  Active: /\bactiv(?:e)?\b/i,
+  'Under Liquidation': /\b(?:(?:under|in)\s+)?liquidat(?:i|io|ion|e|ed|ing)?\b/i,
+  Amalgamated: /\b(?:amalgamat(?:e|ed|ion)?|merged)\b/i,
+  'Strike Off': /\b(?:strike|struck|striked)(?:[\s-]*o(?:f|ff)?)?\b/i,
+};
+
+// Part of a company number beside other words, as in "Manthan Logistics 100685".
+const NUMBER_PART = /^[a-z]?\d{3,}[a-z0-9]*$/;
 const FULL_NUMBER = /[A-Z]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}/;
 
 export function createSearch(companies) {
@@ -35,10 +52,12 @@ export function createSearch(companies) {
    * @returns {{
    *   kind: 'list' | 'suggest' | 'none',
    *   companies: object[],                         every company shown, in order
-   *   groups: { title: string, companies: object[] }[],
+   *   groups: { title: string, companies: object[], open?: boolean, fixed?: boolean }[],
+   *                                                open: starts open; fixed: always open
    *   message: { type: string, [detail: string]: any } | null,   why nothing matched
    *   notes: { type: string, [detail: string]: any }[],          things worth telling the user
-   *   highlight: string[], counts: { state: object, status: object }, filtersReset: boolean
+   *   highlight: string[], counts: { state: object, status: object }, filtersReset: boolean,
+   *   differences: { [number: string]: object }    for a mistyped company number
    * }}
    */
   return function search(rawQuery = '', filters = {}) {
@@ -58,16 +77,15 @@ export function createSearch(companies) {
 
   function browse(filter, notes) {
     const matches = entries.map((entry) => ({ entry, rank: [0] }));
-    const shown = matches.filter(({ entry }) => passes(entry.company, filter));
-    // Alphabetical, then status, then newest first.
-    shown.sort((a, b) => a.entry.company.name.localeCompare(b.entry.company.name) || compareCompanies(a, b));
+    const shown = matches.filter(({ entry }) => passes(entry.company, filter)).sort(alphabetical);
     return list(shown, { notes, counts: countFilters(companies, filter) });
   }
 
   // ---------- Company numbers ----------
 
   function searchNumber(query, filter, notes) {
-    const typed = query.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const unlabelled = query.replace(/\b(?:cin|company|registration|number|no)\b/gi, ' ');
+    const typed = unlabelled.toUpperCase().replace(/[^A-Z0-9]/g, '');
     const digits = typed.replace(/\D/g, '').length;
     if (/^(19|20)\d\d$/.test(typed)) return null; // a year on its own
     if (!(digits >= 5 || /^([A-Z]\d|\d{3,}$)/.test(typed))) return null;
@@ -75,13 +93,18 @@ export function createSearch(companies) {
     const number = typed.match(FULL_NUMBER)?.[0] ?? readDigits(typed.replace(/^CIN/, ''));
     const exact = byNumber.get(number);
     if (exact) {
-      return list([{ entry: { company: exact }, rank: [0] }], {
-        notes,
+      const reading = howNumberWasRead(query, typed, number);
+      return list([asMatch(exact)], {
+        notes: reading ? [...notes, reading] : notes,
         highlight: [number],
         counts: countFilters([exact], {}),
         filtersReset: !passes(exact, filter),
       });
     }
+
+    // A date, or a word too long to be part of a number: "Manthan Logistics 100685" is a name search.
+    const { dates, half } = takeDates(query);
+    if (dates.length || half || /\b[a-z]{4,}\b/i.test(unlabelled)) return null;
 
     const onlyDigits = /^\d+$/.test(number);
     let found = companies.filter((c) => (onlyDigits ? c.number.endsWith(number) : c.number.startsWith(number)));
@@ -102,9 +125,13 @@ export function createSearch(companies) {
     if (number.length >= NEARLY_COMPLETE_NUMBER) {
       const closest = closestNumbers(number);
       if (closest.length) {
-        return suggest({ type: 'number-typo', number: query }, [{ title: 'Did you mean?', companies: closest }], {
+        // Compare with what was typed, not with our reading of it, so the marks match the screen.
+        const shown = typed.replace(/^CIN/, '');
+        return suggest({ type: 'number-typo', number: shown }, [{ title: '', companies: closest }], {
           notes,
           counts: countFilters(closest, {}),
+          filtersReset: !closest.every((c) => passes(c, filter)),
+          differences: Object.fromEntries(closest.map((c) => [c.number, numberDifference(shown, c.number)])),
         });
       }
     }
@@ -131,19 +158,37 @@ export function createSearch(companies) {
     const meaning = understand(query);
     notes = [...notes];
 
-    // A state or year typed in the search box narrows the results like a filter does.
-    const wantedStates = [...new Set([...meaning.states, filter.state].filter(Boolean))];
-    if (wantedStates.length > 1) notes.push({ type: 'two-states', states: wantedStates });
-    const limits = {
-      states: meaning.states.length ? meaning.states : wantedStates,
-      status: filter.status,
-      years: meaning.years,
+    // A state, status or year typed in the search box narrows the results like a filter does.
+    // Typed words win over the filter, and the page says so.
+    const narrowed = { type: 'narrowed', states: [], statuses: [], dates: meaning.dates, except: [] };
+    const except = { state: [], status: [] };
+    if (meaning.halfDate) notes.push({ type: 'half-date' });
+    const choose = (field, all, typed, picked) => {
+      const excluded = meaning.except[field];
+      if (excluded.length && !typed.length) {
+        if (picked && !excluded.includes(picked)) return [picked]; // "not active" and the filter agree
+        if (picked) {
+          notes.push({ type: 'conflict', field, typed: `not ${excluded.join(' or ')}`, picked, query: without(query, meaning.said[field]) });
+        } else narrowed.except.push(...excluded);
+        except[field] = excluded;
+        return all.filter((value) => !excluded.includes(value));
+      }
+      if (typed.length > 1) notes.push({ type: 'two-choices', field, choices: typed });
+      else if (typed.length && picked && typed[0] !== picked) {
+        notes.push({ type: 'conflict', field, typed: typed[0], picked, query: without(query, meaning.said[field]) });
+      } else if (typed.length && !picked) narrowed[field === 'state' ? 'states' : 'statuses'] = typed;
+      return typed.length ? typed : [picked].filter(Boolean);
     };
-    const allowed = (company) =>
-      (!limits.states.length || limits.states.includes(company.state)) &&
-      (!limits.status || company.status === limits.status) &&
-      (!limits.years.length || limits.years.includes(company.incorporated.slice(0, 4)));
-    const countsFor = (list) => countFilters(list, { ...limits, state: '' }, limits.states);
+    const limits = {
+      states: choose('state', states, meaning.states, filter.state),
+      statuses: choose('status', STATUSES, meaning.statuses, filter.status),
+      dates: meaning.dates,
+      except,
+    };
+    const inLimits = (company) => isIn(company, limits) && isFrom(company, limits.dates);
+    const hasNumber = (company) => meaning.numbers.every((n) => company.number.includes(n));
+    const allowed = (company) => inLimits(company) && hasNumber(company);
+    const countsFor = (list) => countFilters(list, limits);
 
     const known = meaning.words.filter((w) => w.options.length);
     const unknown = meaning.words.filter((w) => !w.options.length).map((w) => asTyped(query, w.typed));
@@ -152,36 +197,58 @@ export function createSearch(companies) {
     const main = known.filter((w) => !w.isEnding && !(w.maybeEnding && w !== meaning.words[0]));
     const required = main.length ? main : known;
 
-    const onlyStateOrYear = !meaning.words.length;
-    if (!onlyStateOrYear && (!required.length || (unknown.length && !main.length))) {
-      return nothing({ type: 'name', query }, notes);
+    const noName = !meaning.words.length;
+    const [city] = meaning.cities;
+    if (city && noName && ![meaning.states, meaning.statuses, meaning.dates, meaning.numbers, ...Object.values(meaning.except)].some((l) => l.length)) {
+      return nothing({ type: 'city', ...city }, notes);
+    }
+    if (!noName && (!required.length || (unknown.length && !main.length))) {
+      const name = meaning.hasFiller ? meaning.words.map((w) => asTyped(query, w.typed)).join(' ') : query;
+      if (meaning.numbers.length) return numberMismatch(meaning.numbers, unknown.join(' '), [], limits, notes, []);
+      const isPlace = !known.length && new RegExp(`\\bin\\s+${meaning.words[0].typed}`, 'i').test(query);
+      return nothing(isPlace ? { type: 'place', place: name } : { type: 'name', query: name }, notes);
     }
 
     const corrected = known.filter((w) => w.corrected);
     if (corrected.length) notes.push({ type: 'corrected', text: correctedText(meaning.words) });
-    const highlight = [...new Set(known.flatMap((w) => w.options.map((o) => o.word)))];
+    const highlight = [...new Set(known.flatMap((w) => w.options.map((o) => o.word))), ...meaning.numbers];
 
     // "Tata Steel": only the business type is known, so this isn't a real match.
     const hasFirstWord = main.some((w) => w.options.some((o) => firstWords.has(o.word)));
     const looseOnly = unknown.length > 0 && !hasFirstWord;
 
     const matches = looseOnly ? [] : rank(required, known);
+    if (noName) matches.sort(alphabetical); // "companies in Kerala" looks the same as the Kerala filter
     if (unknown.length && !looseOnly) notes.push({ type: 'ignored', words: unknown });
 
     const shown = matches.filter(({ entry }) => allowed(entry.company));
+    if (city) {
+      // Offer the state rather than assume it: a company's office may be registered elsewhere.
+      const inState = limits.states.length ? null : shown.filter(({ entry }) => entry.company.state === city.state).length;
+      notes.push({ type: 'city', ...city, inState: shown.length ? inState : null, query: without(query, meaning.said.city) });
+    }
     if (shown.length) {
-      const extra = { notes, highlight, counts: countsFor(matches.map((m) => m.entry.company)) };
-      return list(shown, extra, groupByCorrection(shown, corrected));
+      if (narrowed.states.length || narrowed.statuses.length || narrowed.dates.length || narrowed.except.length) notes.push(narrowed);
+      const extra = { notes, highlight, counts: countsFor(matches.map((m) => m.entry.company).filter(hasNumber)) };
+      return list(shown, extra, groupByCorrection(shown, corrected) ?? groupByExactName(shown, meaning.words));
     }
 
     // Nothing matched everything: offer the parts that do match, most useful first.
     // "Showing search results for ..." would contradict "No company called ...".
     notes = notes.filter((n) => n.type !== 'corrected');
     const groups = [];
-    const name = onlyStateOrYear ? '' : required.map((w) => titleCase(w.options[0].word)).join(' ');
-    if (matches.length) {
-      groups.push({ title: outsideTitle(name, limits), companies: matches.map((m) => m.entry.company) });
+    const name = noName ? '' : required.map((w) => titleCase(w.options[0].word)).join(' ');
+    if (meaning.numbers.length) {
+      return numberMismatch(meaning.numbers, name, matches.map((m) => m.entry.company).filter(inLimits), limits, notes, highlight);
     }
+    // Wrong month but right year: that is the likeliest slip, so it comes first.
+    const years = { ...limits, dates: limits.dates.map((d) => d.slice(0, 4)) };
+    const sameYear = limits.dates.some((d) => d.length > 4)
+      ? matches.map((m) => m.entry.company).filter((c) => isIn(c, limits) && isFrom(c, years.dates))
+      : [];
+    if (sameYear.length) groups.push({ title: `${name || 'Companies'}${insideText(years)}`, companies: sameYear, open: true });
+    const others = matches.map((m) => m.entry.company).filter((c) => !sameYear.includes(c));
+    if (others.length) groups.push({ title: outsideTitle(name, limits), companies: others, open: Boolean(name) && !sameYear.length });
     if (required.length > 1 || !matches.length) {
       for (const word of required) {
         const all = rank([word], [word]).filter((m) => !m.old);
@@ -200,40 +267,118 @@ export function createSearch(companies) {
     return suggest(message, groups, { notes, highlight, counts: countsFor([...new Set(pool)]) });
   }
 
-  /** Works out what each typed word means: a state, a year, a known word, or nothing we know. */
+  /** A name and a number that don't belong together: offer the company with that number, then the name. */
+  function numberMismatch(typedNumbers, name, named, limits, notes, highlight) {
+    const number = typedNumbers.join(' ');
+    let numbered = companies.filter((c) => typedNumbers.every((n) => c.number.includes(n)));
+    let title = numbered.length === 1 ? 'Company with this number' : 'Companies with this number';
+    if (!numbered.length && number.length >= NEARLY_COMPLETE_NUMBER) {
+      numbered = closestNumbers(number);
+      title = 'Closest company number';
+    }
+    const groups = [
+      { title, companies: numbered, open: true },
+      { title: `${name} companies${insideText(limits)}`, companies: name ? named : [], open: !numbered.length },
+    ].filter((g) => g.companies.length);
+    if (!groups.length) return nothing({ type: 'number', number }, notes);
+    const counts = countFilters([...new Set(groups.flatMap((g) => g.companies))], limits);
+    return suggest({ type: 'name-number', name, number, where: insideText(limits) }, groups, { notes, highlight, counts });
+  }
+
+  /** Works out what each typed word means: a state, a status, a city, a date, part of a number, a known word, or nothing we know. */
   function understand(query) {
-    const result = { states: [], years: [], words: [] };
-    let text = query;
+    // `said` keeps the words the user typed for each, so that a button can take them out again.
+    const { dates, rest, half } = takeDates(query);
+    const result = {
+      states: [], statuses: [], cities: [], dates, halfDate: half, numbers: [], words: [], hasFiller: false,
+      except: { state: [], status: [] }, // "not active", "not in Kerala"
+      said: { state: [], status: [], city: [] },
+    };
+    let text = rest;
+    const take = (pattern, field) => {
+      const found = text.match(pattern)?.[0];
+      if (!found || startsWord(found.toLowerCase().replace(/\s/g, ''))) return false;
+      text = text.replace(new RegExp(pattern, 'gi'), ' ');
+      result.said[field].push(found);
+      return true;
+    };
+    const phrase = (words) => new RegExp(`\\b${words.replace(' ', '\\s*')}\\b`, 'i'); // "Tamil Nadu" or "Tamilnadu"
     for (const state of states) {
-      const pattern = new RegExp(`\\b${state.replace(' ', '\\s+')}\\b`, 'gi');
-      if (pattern.test(text)) {
-        result.states.push(state);
-        text = text.replace(pattern, ' ');
-      }
+      const pattern = phrase(state === 'Delhi' ? '(?:New )?Delhi' : halfTyped(state));
+      if (take(new RegExp(`\\b${NOT}(?:(?:in|from)\\s+)?${pattern.source}`, 'i'), 'state')) result.except.state.push(state);
+      if (take(pattern, 'state')) result.states.push(state);
+    }
+    for (const status of STATUSES) {
+      const pattern = STATUS_WORDS[status];
+      // "inactive", and "not act" on the way to "not active"
+      const opposite = status === 'Active' ? `|\\bin-?${pattern.source.slice(2)}|\\b${NOT}act?i?\\b` : '';
+      if (take(new RegExp(`\\b${NOT}${pattern.source}${opposite}`, 'i'), 'status')) result.except.status.push(status);
+      if (take(pattern, 'status')) result.statuses.push(status);
+    }
+    for (const [city, state] of Object.entries(CITY_STATES)) {
+      if (take(phrase(city), 'city')) result.cities.push({ city: city.split(' ').map(titleCase).join(' '), state });
     }
     const typedInCapitals = text === text.toUpperCase();
     const capitals = new Set(text.match(/\b[A-Z]{2}\b/g) ?? []);
-    const words = toWords(text).filter((w) => !FILLER.has(w));
+    const allWords = toWords(text);
+    const places = new Set(); // positions of words that follow "in" or "from"
+    const words = [];
+    const lastTyped = toWords(query).at(-1);
+    let afterPlaceWord = false;
+    allWords.forEach((word, i) => {
+      // "in" at the very end may be the start of Infra or India, unless it follows "companies".
+      const isPlaceWord = PLACE_WORDS.has(word) && (i < allWords.length - 1 || word !== lastTyped || allWords.some(isCompanyWord));
+      if (isPlaceWord || FILLER.has(word) || (isCompanyWord(word) && !startsWord(word))) {
+        result.hasFiller = true;
+        afterPlaceWord = isPlaceWord;
+        return;
+      }
+      if (afterPlaceWord) places.add(words.length);
+      afterPlaceWord = false;
+      words.push(word);
+    });
 
     for (let i = 0; i < words.length; i++) {
       const word = words[i];
       if (/^(19|20)\d\d$/.test(word)) {
-        result.years.push(word);
+        result.dates.push(word);
+        continue;
+      }
+      if (NUMBER_PART.test(word) && !startsWord(word)) {
+        result.numbers.push(word.toUpperCase());
         continue;
       }
       const next = words[i + 1];
+      const addState = (state, typed) => {
+        const isNot = NOT_WORDS.has(words[i - 1]);
+        if (isNot) result.words.pop(); // the "not" itself
+        const found = isNot ? result.except.state : result.states;
+        if (!found.includes(state)) found.push(state);
+        result.said.state.push(isNot ? `${words[i - 1]} ${typed}` : typed);
+      };
+      const twoWordState = next && (nearTwoWordState(word + next) // "Tamil Naadu"
+        ?? (places.has(i) && states.find((s) => s.toLowerCase().startsWith(`${word} ${next}`)))); // "in West B", not Westbrooke
+      if (twoWordState) {
+        addState(twoWordState, `${word} ${next}`);
+        i++;
+        continue;
+      }
       if (next && word.length > 1 && vocabulary.some((v) => v.startsWith(word + next)) && !startsWord(next)) {
         result.words.push(describe(word + next)); // "Blue Peak"
         i++;
         continue;
       }
-      const code = states.find((s) => STATE_CODES[s].toLowerCase() === word);
-      const isCode = code && words.length > 1 && (!startsWord(word) || (capitals.has(word.toUpperCase()) && !typedInCapitals));
-      const state = isCode ? code : !startsWord(word) && nearState(word);
+      const code = STATE_ALIASES[word] ?? states.find((s) => STATE_CODES[s].toLowerCase() === word);
+      const isPlace = places.has(i);
+      // "KA" could also be the start of Kaveriya, unless it follows "in" or stands out in capitals.
+      const isCode = code && (isPlace || !startsWord(word) || (words.length > 1 && capitals.has(word.toUpperCase()) && !typedInCapitals));
+      const state = isCode ? code : (isPlace || !startsWord(word)) && nearState(word);
       if (state) {
-        if (!result.states.includes(state)) result.states.push(state);
+        addState(state, word);
         continue;
       }
+      // "companies in k", on the way to Kerala or Karnataka: wait for more letters.
+      if (isPlace && word.length < 3 && states.some((s) => s.toLowerCase().startsWith(word))) continue;
       const pair = splitJoined(word); // "ManthanLogistics"
       if (pair) result.words.push(...pair.map(describe));
       else result.words.push(describe(word));
@@ -248,13 +393,17 @@ export function createSearch(companies) {
   /** A half-typed or slightly misspelt state, unless it is closer to a company word. */
   function nearState(word) {
     if (word.length < 3) return null;
-    const single = states.filter((s) => !s.includes(' '));
-    const started = states.find((s) => s.toLowerCase().startsWith(word));
+    const joined = (state) => state.toLowerCase().replace(' ', '');
+    const started = states.find((s) => joined(s).startsWith(word));
     if (started) return started;
     if (word.length < 5) return null;
     const allowed = word.length >= 8 ? 2 : 1;
-    const near = single.find((s) => editDistance(word, s.toLowerCase()) <= allowed);
+    const near = states.find((s) => editDistance(word, joined(s)) <= allowed);
     return near && !correct(word).length ? near : null;
+  }
+
+  function nearTwoWordState(joined) {
+    return states.find((s) => s.includes(' ') && editDistance(joined, s.toLowerCase().replace(' ', '')) <= 2);
   }
 
   function splitJoined(word) {
@@ -351,17 +500,38 @@ export function createSearch(companies) {
     return groups.length > 1 ? groups : null;
   }
 
+  /**
+   * When a full name was typed, keeps the companies with exactly that name apart from the rest.
+   * The three parts follow the ranking, so the order of companies stays the same.
+   */
+  function groupByExactName(shown, words) {
+    const typed = words.map((w) => w.typed).join(' ');
+    const isExact = ({ entry, old }) => !old && entry.words.join(' ') === typed;
+    const exact = shown.filter(isExact);
+    if (!exact.length || exact.length === shown.length) return null;
+    const similar = shown.filter((m) => !m.old && !isExact(m));
+    const old = shown.filter((m) => m.old);
+    return [
+      [exact, (n) => `${n === 1 ? '1 company' : `${n} companies`} with exactly this name`],
+      [similar, (n) => `${n} with a similar name`],
+      [old, (n) => `${n} that used to have this or a similar name`],
+    ]
+      .filter(([matches]) => matches.length)
+      .map(([matches, title]) => ({ title: title(matches.length), companies: matches.map((m) => m.entry.company), fixed: true }));
+  }
+
   // ---------- Filters and wording ----------
 
   /** How many companies each filter choice would give, keeping the other filter as it is. */
-  function countFilters(pool, filter, chosenStates = filter.state ? [filter.state] : []) {
-    const years = filter.years ?? [];
-    const inYear = pool.filter((c) => !years.length || years.includes(c.incorporated.slice(0, 4)));
+  function countFilters(pool, filter) {
+    const chosenStates = filter.states ?? [filter.state].filter(Boolean);
+    const chosenStatuses = filter.statuses ?? [filter.status].filter(Boolean);
+    const dated = pool.filter((c) => isFrom(c, filter.dates ?? []));
     const count = (keys, field, others) =>
       Object.fromEntries(keys.map((k) => [k, others.filter((c) => c[field] === k).length]));
     return {
-      state: count(states, 'state', inYear.filter((c) => !filter.status || c.status === filter.status)),
-      status: count(STATUSES, 'status', inYear.filter((c) => !chosenStates.length || chosenStates.includes(c.state))),
+      state: count(states, 'state', dated.filter((c) => !chosenStatuses.length || chosenStatuses.includes(c.status))),
+      status: count(STATUSES, 'status', dated.filter((c) => !chosenStates.length || chosenStates.includes(c.state))),
     };
   }
 }
@@ -372,10 +542,41 @@ function asTyped(query, word) {
   return at < 0 ? word : query.slice(at, at + word.length);
 }
 
+/** The search without some of its words, for "show the other one instead" buttons. */
+function without(query, words) {
+  return words.reduce((text, word) => text.replace(new RegExp(`\\b(?:(?:in|from)\\s+)?${word.replace(/\s+/g, '\\s+(?:(?:in|from)\\s+)?')}\\b`, 'gi'), ' '), query).replace(/\s+/g, ' ').trim();
+}
+
+/** A note for when an exact match needed the typed number to be corrected first. */
+function howNumberWasRead(query, typed, number) {
+  const at = typed.indexOf(number);
+  if (at < 0) return { type: 'number-letters', number };
+  // Extra characters only count when they touch the number: "U16488TG1997PTC100685 dated 2020" is fine.
+  const run = query.toUpperCase().split(/[^A-Z0-9]+/).find((part) => part.includes(number));
+  const extra = run ? run.replace(/^(CIN|NO)+/, '').length - number.length : 0;
+  return extra > 0 ? { type: 'number-extra', number, length: number.length + extra } : null;
+}
+
 const asMatch = (company) => ({ entry: { company }, rank: [0] });
 
 const passes = (company, filter) =>
   (!filter.state || company.state === filter.state) && (!filter.status || company.status === filter.status);
+
+/** Whether the company was registered on one of these dates, which may be only a year or a month. */
+const isFrom = (company, dates) => !dates.length || dates.some((d) => company.incorporated.startsWith(d));
+
+const isIn = (company, { states, statuses }) =>
+  (!states.length || states.includes(company.state)) && (!statuses.length || statuses.includes(company.status));
+
+/** Alphabetical, then status, then newest first. */
+const alphabetical = (a, b) => a.entry.company.name.localeCompare(b.entry.company.name) || compareCompanies(a, b);
+
+/** A pattern for a state whose second word may be half typed: "Tamil N". */
+function halfTyped(state) {
+  const [first, second] = state.split(' ');
+  if (!second) return state;
+  return `${first} ${[...second].reduceRight((rest, letter, i) => (i ? `(?:${letter}${rest})?` : `${letter}${rest}`), '')}`;
+}
 
 /** Name match first, then status, then name, then newest. */
 function compareCompanies(a, b) {
@@ -390,21 +591,22 @@ function compareCompanies(a, b) {
   );
 }
 
-function insideText({ states, status, years }) {
+function insideText({ states, statuses, dates, except }) {
   return [
-    states.length && ` in ${states.join(' or ')}`,
-    status && ` with status ${status}`,
-    years.length && ` from ${years.join(' or ')}`,
+    except.state.length ? ` outside ${except.state.join(' and ')}` : states.length && ` in ${states.join(' or ')}`,
+    except.status.length ? ` with any status except ${except.status.join(' and ')}` : statuses.length && ` with status ${statuses.join(' or ')}`,
+    dates.length && ` from ${dates.map(dateText).join(' or ')}`,
   ]
     .filter(Boolean)
     .join('');
 }
 
-function outsideTitle(name, { states, status, years }) {
+function outsideTitle(name, { states, statuses, dates }) {
+  const status = statuses.length > 0;
   const label = name || 'Companies';
-  if (states.length && !status && !years.length) return `${label} in other states`;
-  if (status && !states.length && !years.length) return `${label} with any status`;
-  if (years.length && !states.length && !status) return `${label} from other years`;
+  if (states.length && !status && !dates.length) return `${label} in other states`;
+  if (status && !states.length && !dates.length) return `${label} with any status`;
+  if (dates.length && !states.length && !status) return `${label} from other ${dates.some((d) => d.length > 4) ? 'dates' : 'years'}`;
   return `${label} without your filters`;
 }
 
@@ -419,7 +621,7 @@ function readDigits(number) {
     .join('');
 }
 
-const base = { groups: [], notes: [], highlight: [], counts: null, filtersReset: false, message: null };
+const base = { groups: [], notes: [], highlight: [], counts: null, filtersReset: false, differences: {}, message: null };
 
 function list(matches, extra, groups) {
   const companies = matches.map((m) => m.entry.company);

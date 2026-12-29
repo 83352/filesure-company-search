@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Company search | FileSure</title>
-  <meta name="description" content="Find an Indian company by its name, old name or company number, even with a spelling mistake.">
+  <meta name="description" content="Search a sample list of 600 made-up Indian companies by name, old name or company number, even with a spelling mistake.">
   <meta name="theme-color" content="#ffffff">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="preload" href="assets/geist.woff2" as="font" type="font/woff2" crossorigin>
@@ -18,48 +18,55 @@
     <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V4h11v1"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
   </svg>
 
   <a class="skip" href="#results">Skip to results</a>
 
   <header class="masthead wrap">
-    <h1>Company search</h1>
+    <div class="title"><h1>Company search</h1><span class="brand">FileSure</span></div>
     <p>Search by name, old name or company number. Spelling mistakes are fine.</p>
+    <p class="sample">This is a sample list of 600 made-up companies, not the real register.</p>
   </header>
 
   <main>
     <div class="toolbar" id="toolbar">
       <form class="wrap controls" id="form" role="search">
-        <div class="searchbox" id="searchbox">
+        <div class="searchbar" id="searchbar"><div class="searchbox" id="searchbox">
           <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
           <input id="query" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"
-            aria-label="Company name, old name or company number" aria-describedby="notes" placeholder="Name, old name or company number">
-          <button type="button" class="icon-button" id="clear-query" aria-label="Clear search" hidden><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+            aria-label="Company name, old name or company number" aria-describedby="notes" aria-keyshortcuts="/" placeholder="Name, old name or company number">
+          <kbd id="shortcut" aria-hidden="true" title="Press / to search">/</kbd>
+          <button type="button" class="icon-button" id="clear-query" aria-label="Clear the search box" hidden><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
           <div class="recent" id="recent" hidden></div>
-        </div>
-        <div class="select">
+        </div></div>
+        <div class="filters"><div class="select">
           <select id="state" aria-label="State"></select>
           <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
         </div>
         <div class="select">
           <select id="status" aria-label="Status"></select>
           <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
-        </div>
+        </div></div>
       </form>
       <div class="wrap summary" id="summary">
         <div id="notes"></div>
-        <div class="total"><span id="total"></span><button type="button" class="link" id="reset" hidden>Reset</button></div>
+        <div class="total" id="total-bar"><span id="total"></span><button type="button" class="link" id="reset" hidden>Clear search and filters</button></div>
       </div>
     </div>
+
+    <button type="button" class="to-best" id="to-best" hidden><svg class="icon" aria-hidden="true"><use href="#i-up"/></svg><span></span></button>
 
     <section class="wrap" id="results" tabindex="-1" aria-label="Results"></section>
     <p class="sr-only" id="announce" role="status"></p>
     <noscript><p class="wrap">This page needs JavaScript to search the company list.</p></noscript>
   </main>
 
-  <footer class="wrap">Sample list of 600 made-up companies. No real company is shown here.</footer>
-
-  <dialog id="details" aria-labelledby="details-name"></dialog>
+  <dialog id="details" aria-labelledby="details-name">
+    <div id="details-content"></div>
+    <p class="sr-only" id="details-announce" role="status"></p>
+  </dialog>
 </body>
 </html>
