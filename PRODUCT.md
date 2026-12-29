@@ -29,7 +29,7 @@ It doesn't guess the one company someone means. It shows the companies they coul
 
 ## Capabilities and Constraints
 
-Current behaviour is recorded in `TEST-CASES.md`; cases marked DRAFT there are not yet confirmed.
+Current behaviour is recorded in `TEST-CASES.md`.
 
 - Results update while typing. With nothing typed, the full list can be browsed and filtered.
 - Selecting a company opens its full details, beside the list on a laptop and over it on a tablet or phone, buttons to copy its number or its name and number, and any companies with the same name.
