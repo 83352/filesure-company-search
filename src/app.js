@@ -322,7 +322,7 @@ function drawDetails(c) {
     ['State', escape(c.state)],
     ['Registered on', longDate(c.incorporated)],
     ['Company type', c.number.slice(12, 15) === 'PLC' ? 'Public limited' : 'Private limited'],
-    ['Paid-up capital', `${rupees(c.capital)} <small>₹${c.capital.toLocaleString('en-IN')} paid in by shareholders</small>`],
+    ['Paid-up capital', `${rupees(c.capital)} <small>Paid in by shareholders.</small>`],
   ];
   $('details-content').innerHTML = `
     <div class="details-head"><div>${history.state?.previous ? `<button type="button" class="link previous" data-previous>${icon('back')}Previous company</button>` : ''}
@@ -332,7 +332,7 @@ function drawDetails(c) {
     <div class="details-body"><dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
       <button type="button" class="button copy-both" data-copy="${escape(`${c.name}, ${c.number}`)}" data-what="Name and number">${icon('copy')}Copy name and number</button>
       ${twins.length ? `<section class="twins"><h3>${twins.length === 1 ? 'Another company has' : `${twins.length} other companies have`} this name</h3><ul>${twins
-        .map((t) => `<li><button type="button" data-company="${escape(t.number)}"><strong>${escape(t.state)}, ${monthYear(t.incorporated)}</strong>${statusTag(t.status)}${t.oldName ? `<small>Formerly ${escape(t.oldName)}</small>` : ''}<small>${escape(t.number)}</small><small>Paid-up capital ${rupees(t.capital)}</small></button></li>`)
+        .map((t) => `<li><button type="button" data-company="${escape(t.number)}"><strong>${escape(t.state)}, ${monthYear(t.incorporated)}</strong>${statusTag(t.status)}${t.oldName ? `<small>Formerly ${escape(t.oldName)}</small>` : ''}<small>${escape(t.number)}</small></button></li>`)
         .join('')}</ul></section>` : ''}</div>`;
 }
 
