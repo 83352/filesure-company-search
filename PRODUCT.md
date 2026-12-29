@@ -49,7 +49,7 @@ Current behaviour is recorded in `TEST-CASES.md`; cases marked DRAFT there are n
 
 ## Evidence on Hand
 
-- `data/companies.csv`: 600 made-up companies. No real company is shown, and the page must not suggest otherwise.
+- `data/companies.csv`: 600 made-up companies. The README says so; the page does not, to keep it uncluttered. Do not claim on the page that this is the real register.
 - `TEST-CASES.md`: worked examples from the list, covered by `test/search.test.js` where they concern searching.
 - `scripts/`: data checks behind the search decisions.
 - There are no testimonials, usage figures, customer names or user research. Do not invent any.

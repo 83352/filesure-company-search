@@ -80,7 +80,7 @@ Expected answers marked DRAFT were proposed by the AI and are waiting for review
 | E2 ★ | 2 × `Everline Agro Private Limited`, both Gujarat, both 1987 | Even the year is the same; status and full date differ | DRAFT: Both shown; status, month and number separate them |
 | E3 ★ | An active and a struck-off company share a name | Which comes first? | Best name match always comes first. Between equal matches: Active, Under Liquidation, Amalgamated, Strike Off |
 | E4 ★ | Which details show on every result? | Too few is risky, too many is cluttered | Name, company number, old name if any, state in full, mm/yyyy, status |
-| E5 ★ | What happens when a result is clicked? | The brief doesn't ask for a details page | Popup with all details, capital, buttons to copy the number or the name and number, and same-name companies with their old name and capital. Full screen on phone; Back closes it. After opening a same-name company, Back or "Previous company" returns to the one before |
+| E5 ★ | What happens when a result is clicked? | The brief doesn't ask for a details page | Popup with all details, two to a row, capital, buttons to copy the number or the name and number, and same-name companies with their old name and capital. Full screen on phone; Back closes it. After opening a same-name company, Back or "Previous company" returns to the one before |
 
 ## F. Filters
 
@@ -100,7 +100,7 @@ Expected answers marked DRAFT were proposed by the AI and are waiting for review
 |---|---|---|---|
 | G1 ★ | Nothing | First thing every visitor sees | Full table of companies with the search bar on top: alphabetical, then status (E3 order), then newest first |
 | G2 | Spaces only | Looks empty but isn't | DRAFT: Same as G1 |
-| G3 ★ | `Tata Motors` | Real company, but not in our made-up list | DRAFT: Say nothing matched, with tips: check spelling, try an old name or the company number. It says "in this sample list", as the company may exist in real life |
+| G3 ★ | `Tata Motors` | Real company, but not in our made-up list | DRAFT: Say nothing matched, with tips: check spelling, try an old name or the company number. It says "in this list", as the company may exist in real life |
 | G4 ★ | `asdfghjkl` | Nonsense; must not show random companies | DRAFT: Same as G3; no random companies |
 | G5 | `???` or an emoji | No letters or numbers | DRAFT: Ask for letters or numbers |
 | G6 ★ | `मंथन लॉजिस्टिक्स` | Hindi script; the list is in English | DRAFT: Ask the user to type the name in English letters |

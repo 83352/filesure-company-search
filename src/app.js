@@ -185,10 +185,10 @@ function drawResults(result) {
 function headline(m) {
   const quote = (text) => `“${short(text)}”`;
   return {
-    name: () => `No company${m.query ? ` called ${quote(m.query)}` : ''}${m.where ?? ' in this sample list'}`,
+    name: () => `No company${m.query ? ` called ${quote(m.query)}` : ''}${m.where ?? ' in this list'}`,
     'name-number': () => `No company${m.name ? ` called ${quote(m.name)}` : ''}${m.where} has the number ${quote(m.number)}`,
     city: () => 'This list has states, not cities',
-    place: () => `No companies in ${quote(m.place)} in this sample list`,
+    place: () => `No companies in ${quote(m.place)} in this list`,
     number: () => `No company has the number ${quote(m.number)}`,
     'number-typo': () => `No company has the number ${quote(m.number)}`,
     'number-filtered': () => `No company number like ${quote(m.number)} with these filters`,
@@ -306,7 +306,7 @@ function drawDetails(c) {
     ['Status', `${statusTag(c.status)}<small>${STATUS_MEANING[c.status]}</small>`],
     ['State', escape(c.state)],
     ['Registered on', longDate(c.incorporated)],
-    ['Company type', c.number.slice(12, 15) === 'PLC' ? 'Public limited company' : 'Private limited company'],
+    ['Company type', c.number.slice(12, 15) === 'PLC' ? 'Public limited' : 'Private limited'],
     ['Paid-up capital', `${rupees(c.capital)}<small>₹${c.capital.toLocaleString('en-IN')} paid in by shareholders</small>`],
   ];
   $('details-content').innerHTML = `
