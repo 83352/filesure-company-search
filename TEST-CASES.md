@@ -31,6 +31,9 @@ Expected answers marked DRAFT were proposed by the AI and are waiting for review
 | A19 ★ | `Manthan Logistics 100685` | A name and part of a company number together | Only the company that has both. If the two don't belong together, say so, then show the company with that number and the companies with that name |
 | A20 ★ | `Manthan Logistics 10/1997` | A month, or a full date, in many styles: `10/1997`, `Oct 1997`, `23/10/1997`, `1997-10-23` | Only companies registered then. Day comes before month. If the month is wrong (`03/1997`), say so and offer the same year first |
 | A21 ★ | `companies in kerala`, `companies in tamilnadu`, `TN` | A sentence, a missing space, a short code | The same list as choosing that state in the filter. `KA` alone could start Kaveriya, so it is a state only after "in", or in capitals beside other words. A place not in the list (`companies in Punjab`) says which states are |
+| A22 | `Manthan act`, `Manthan 19`, `active com` | Still typing a status, a year or "companies" | DRAFT: A status counts from its third letter. No "nothing matches" message for the start of a year, "not" or "companies" |
+| A23 | `Formerly Everline Foods`, `Messrs Manthan Logistics`, `Manthan or Udayan` | Words around the name, some copied from this page | DRAFT: Those words are skipped |
+| A24 | `1997 and 1998` | More than one year | DRAFT: Companies registered in either year, and the page says so |
 
 ## B. Spelling mistakes
 
@@ -41,7 +44,7 @@ Expected answers marked DRAFT were proposed by the AI and are waiting for review
 | B3 | `Manthhan Logistics` | Extra letter | DRAFT: Same as B1 |
 | B4 | `Vasundhara Steels` | Common real-life spelling; the list says Vasundhra | DRAFT: Vasundhra Steels results, with the B10 line |
 | B5 | `Zefirus Electricals` | Spelled by sound; the list says Zephyrus | DRAFT: Zephyrus Electricals results, with the B10 line |
-| B6 | `Blue Peak Infra` | Space added; the list says Bluepeak | DRAFT: Bluepeak Infra results |
+| B6 | `Blue Peak Infra`, `Kaveri ya Trading` | Space added anywhere in a word, often from a PDF | DRAFT: Bluepeak Infra and Kaveriya Trading results |
 | B7 | `ManthanLogistics` | Space missing | DRAFT: Manthan Logistics results |
 | B8 | `Manthn Logistcs` | A mistake in both words | DRAFT: Same as B1 |
 | B9 ★ | `Maohan` | Equally close to Manthan and Aarohan | Both groups, Manthan first: on a tie, the name sharing the typed first letter wins. Both start closed, as neither is likelier |
@@ -71,6 +74,7 @@ Expected answers marked DRAFT were proposed by the AI and are waiting for review
 | D7 | `U16488TG` | Number half typed | DRAFT: All numbers starting this way |
 | D8 ★ | `L16488TG1997PTC100685` | L means listed; the list only has U | DRAFT: Same as D4: one character off, so suggest the U number |
 | D9 | `U16488TG1997PTC1006855` | One character too many | DRAFT: That company, and the page says 22 characters were typed instead of 21 |
+| D10 | Two or more full numbers pasted together | Showing only the first would hide the others | DRAFT: Every company with one of those numbers. A number not in the list is named in a note |
 
 ## E. Telling similar companies apart
 
@@ -108,6 +112,7 @@ Expected answers marked DRAFT were proposed by the AI and are waiting for review
 | G8 | `<script>alert(1)</script>` | Must appear as plain text and never run | DRAFT: Shown as plain text, never run; then same as G3 |
 | G9 ★ | `Manthan Logistics` + a wrong extra word: `Manthan Logistics Paris` | Part matches, part doesn't | DRAFT: Manthan Logistics results, with a note that "Paris" matched nothing |
 | G10 | `Manthan Logistics Mumbai`, or only `Mumbai` | The list has states, not cities | DRAFT: Say Mumbai is in Maharashtra and offer to show only that state, but don't assume it |
+| G11 | `constructor` | A word with a special meaning in the page's code | DRAFT: Same as G3 |
 
 ## H. Using the page
 

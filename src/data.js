@@ -14,7 +14,7 @@ export const STATE_CODES = {
 };
 
 // Other short forms people use.
-export const STATE_ALIASES = { ts: 'Telangana' };
+export const STATE_ALIASES = { ts: 'Telangana', bengal: 'West Bengal' };
 
 // Best first: this is also the order used between equally good name matches.
 export const STATUSES = ['Active', 'Under Liquidation', 'Amalgamated', 'Strike Off'];

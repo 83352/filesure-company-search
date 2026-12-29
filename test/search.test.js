@@ -212,7 +212,11 @@ for (const [id, typed, right] of [
     deepEqual(note(search(typed), 'corrected').text, [right]);
   });
 }
-test('B6 a space too many', () => same('Blue Peak Infra', 'Bluepeak Infra'));
+test('B6 a space too many', () => {
+  same('Blue Peak Infra', 'Bluepeak Infra');
+  same('Kaveri ya Trading', 'Kaveriya Trading');
+  same('Chandika Textile s', 'Chandika Textiles');
+});
 test('B7 a space missing', () => same('ManthanLogistics', 'Manthan Logistics'));
 test('B9 a tie shows both, same first letter first', () => {
   deepEqual(search('Maohan').groups.map((g) => g.title), ['Manthan', 'Aarohan']);
@@ -397,4 +401,35 @@ test('Every company survives a missing letter in its first word', () => {
     }
   }
   deepEqual([...new Set(missed)], []);
+});
+
+test('A22 a half-typed status, year or "companies" gives no false message', () => {
+  for (const [half, full] of [['act', 'active'], ['str', 'strike off'], ['liq', 'liquidation'], ['under l', 'under liquidation'], ['ama', 'amalgamated'], ['inact', 'inactive']]) {
+    same(`Manthan ${half}`, `Manthan ${full}`);
+  }
+  for (const half of ['Manthan 19', 'Manthan not']) equal(note(search(half), 'ignored'), undefined);
+  same('active com', 'active companies');
+});
+test('A23 words around a name are skipped', () => {
+  for (const [typed, name] of [['Formerly Everline Foods', 'Everline Foods'], ['Messrs Manthan Logistics', 'Manthan Logistics'], ['Manthan or Udayan', 'Manthan Udayan'], ['Manthan Logistics PvtLtd', 'Manthan Logistics Pvt Ltd']]) {
+    same(typed, name);
+    equal(note(search(typed), 'ignored'), undefined);
+  }
+  ok(names(search('or'))[0].startsWith('Orchidale'));
+});
+test('A24 more than one year', () => {
+  for (const typed of ['1997 1998', '1997-1998', '1997 and 1998']) {
+    const r = search(typed);
+    ok(r.companies.length && r.companies.every((c) => /^199[78]/.test(c.incorporated)));
+    deepEqual(note(r, 'narrowed').dates, ['1997', '1998']);
+  }
+});
+test('D10 several numbers pasted together', () => {
+  const other = 'U26441RJ1988PLC100137';
+  deepEqual(numbers(search(`${D1}, ${other}`)), [D1, other]);
+  equal(search(`${D1}, ${other}`, { state: 'Kerala' }).filtersReset, true);
+  deepEqual(note(search(`${D1} U99999RJ1988PLC999999`), 'ignored').words, ['U99999RJ1988PLC999999']);
+});
+test('G11 words with a meaning in JavaScript are ordinary words', () => {
+  for (const word of ['constructor', 'valueOf', 'hasOwnProperty']) equal(search(word).kind, 'none');
 });

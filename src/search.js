@@ -19,18 +19,19 @@ const SHORT_ENDINGS = { pvt: 'private', ltd: 'limited' };
 const FILLER = new Set([
   'the', 'and', 'of', 'co', 'company', 'companies', 'all', 'with', 'at', 'is', 'are', 'that', 'which',
   'registered', 'incorporated', 'dated', 'state', 'status', 'number', 'no', 'cin',
+  'formerly', 'old', 'name', 'named', 'called', 'messrs',
 ]);
-const isCompanyWord = (word) => word.length >= 5 && ['company', 'companies'].some((c) => c.startsWith(word)); // "compani"
+const isCompanyWord = (word) => word.length >= 3 && ['company', 'companies'].some((c) => c.startsWith(word)); // "compani"
 const PLACE_WORDS = new Set(['in', 'from']); // "companies in Kerala"
 const NOT_WORDS = new Set(['not', 'non', 'except', 'excluding']);
 const NOT = "(?:not|non|no\\s+longer|isn['’]?t|except|excluding)[\\s-]+";
 
-// Ways of typing each status, half-typed ones included.
+// Ways of typing each status. The last word may be half typed, from its third letter.
 const STATUS_WORDS = {
-  Active: /\bactiv(?:e)?\b/i,
-  'Under Liquidation': /\b(?:(?:under|in)\s+)?liquidat(?:i|io|ion|e|ed|ing)?\b/i,
-  Amalgamated: /\b(?:amalgamat(?:e|ed|ion)?|merged)\b/i,
-  'Strike Off': /\b(?:strike|struck|striked)(?:[\s-]*o(?:f|ff)?)?\b/i,
+  Active: /\b(?:active?\b|acti?$)/i,
+  'Under Liquidation': /\b(?:(?:(?:under|in)\s+)?(?:liquidat(?:i|io|ion|e|ed|ing)?\b|liq(?:u(?:i(?:d(?:a)?)?)?)?$)|und(?:e|er(?:\s+li?)?)?$)/i,
+  Amalgamated: /\b(?:amalgamat(?:e|ed|ion)?\b|merged\b|ama(?:l(?:g(?:a(?:m(?:a)?)?)?)?)?$)/i,
+  'Strike Off': /\b(?:(?:strike|struck|striked)(?:[\s-]*o(?:f|ff)?)?\b|str(?:ik?|uc?)?$)/i,
 };
 
 // Part of a company number beside other words, as in "Manthan Logistics 100685".
@@ -87,10 +88,21 @@ export function createSearch(companies) {
     const unlabelled = query.replace(/\b(?:cin|company|registration|number|no)\b/gi, ' ');
     const typed = unlabelled.toUpperCase().replace(/[^A-Z0-9]/g, '');
     const digits = typed.replace(/\D/g, '').length;
-    if (/^(19|20)\d\d$/.test(typed)) return null; // a year on its own
+    if (/^(?:(?:19|20)\d\d(?:[\s,&/-]|and|or)*)+$/i.test(unlabelled.trim())) return null; // only years
     if (!(digits >= 5 || /^([A-Z]\d|\d{3,}$)/.test(typed))) return null;
 
-    const number = typed.match(FULL_NUMBER)?.[0] ?? readDigits(typed.replace(/^CIN/, ''));
+    const several = [...new Set(typed.match(new RegExp(FULL_NUMBER, 'g')))];
+    const found = several.map((n) => byNumber.get(n)).filter(Boolean);
+    if (several.length > 1 && found.length) {
+      const missing = several.filter((n) => !byNumber.has(n));
+      return list(found.map(asMatch), {
+        notes: missing.length ? [...notes, { type: 'ignored', words: missing }] : notes,
+        counts: countFilters(found, {}),
+        filtersReset: !found.every((c) => passes(c, filter)),
+      });
+    }
+
+    const number = several[0] ?? readDigits(typed.replace(/^CIN/, ''));
     const exact = byNumber.get(number);
     if (exact) {
       const reading = howNumberWasRead(query, typed, number);
@@ -107,13 +119,13 @@ export function createSearch(companies) {
     if (dates.length || half || /\b[a-z]{4,}\b/i.test(unlabelled)) return null;
 
     const onlyDigits = /^\d+$/.test(number);
-    let found = companies.filter((c) => (onlyDigits ? c.number.endsWith(number) : c.number.startsWith(number)));
-    if (!found.length && number.length >= 4) found = companies.filter((c) => c.number.includes(number));
-    if (found.length) {
-      const shown = found.filter((c) => passes(c, filter));
-      const counts = countFilters(found, filter);
+    let partial = companies.filter((c) => (onlyDigits ? c.number.endsWith(number) : c.number.startsWith(number)));
+    if (!partial.length && number.length >= 4) partial = companies.filter((c) => c.number.includes(number));
+    if (partial.length) {
+      const shown = partial.filter((c) => passes(c, filter));
+      const counts = countFilters(partial, filter);
       if (shown.length) return list(shown.map(asMatch), { notes, highlight: [number], counts });
-      return suggest({ type: 'number-filtered', number: query }, [{ title: 'Without your filters', companies: found }], {
+      return suggest({ type: 'number-filtered', number: query }, [{ title: 'Without your filters', companies: partial }], {
         notes,
         counts,
         highlight: [number],
@@ -327,8 +339,9 @@ export function createSearch(companies) {
     let afterPlaceWord = false;
     allWords.forEach((word, i) => {
       // "in" at the very end may be the start of Infra or India, unless it follows "companies".
+      const isOr = word === 'or' && i > 0 && i < allWords.length - 1; // elsewhere it may start Orchidale
       const isPlaceWord = PLACE_WORDS.has(word) && (i < allWords.length - 1 || word !== lastTyped || allWords.some(isCompanyWord));
-      if (isPlaceWord || FILLER.has(word) || (isCompanyWord(word) && !startsWord(word))) {
+      if (isPlaceWord || isOr || FILLER.has(word) || (isCompanyWord(word) && !startsWord(word))) {
         result.hasFiller = true;
         afterPlaceWord = isPlaceWord;
         return;
@@ -340,6 +353,8 @@ export function createSearch(companies) {
 
     for (let i = 0; i < words.length; i++) {
       const word = words[i];
+      // "Manthan 19" and "Manthan not": on the way to a year or "not active", so nothing to say yet.
+      if (i > 0 && i === words.length - 1 && /^(?:1|19|2|20|not)$/.test(word)) continue;
       if (/^(19|20)\d\d$/.test(word)) {
         result.dates.push(word);
         continue;
@@ -363,12 +378,14 @@ export function createSearch(companies) {
         i++;
         continue;
       }
-      if (next && word.length > 1 && vocabulary.some((v) => v.startsWith(word + next)) && !startsWord(next)) {
-        result.words.push(describe(word + next)); // "Blue Peak"
+      // "Blue Peak", or "Kaveri ya" with a stray space from a PDF.
+      const isSplit = next && (vocabulary.includes(word + next) || (word.length > 1 && startsWord(word + next) && !startsWord(next)));
+      if (isSplit) {
+        result.words.push(describe(word + next));
         i++;
         continue;
       }
-      const code = STATE_ALIASES[word] ?? states.find((s) => STATE_CODES[s].toLowerCase() === word);
+      const code = (Object.hasOwn(STATE_ALIASES, word) && STATE_ALIASES[word]) || states.find((s) => STATE_CODES[s].toLowerCase() === word);
       const isPlace = places.has(i);
       // "KA" could also be the start of Kaveriya, unless it follows "in" or stands out in capitals.
       const isCode = code && (isPlace || !startsWord(word) || (words.length > 1 && capitals.has(word.toUpperCase()) && !typedInCapitals));

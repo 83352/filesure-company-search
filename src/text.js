@@ -7,6 +7,7 @@ export function toWords(text) {
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/^\s*m\/s\b\.?/, ' ') // "M/s Manthan Logistics" is common on Indian invoices
+    .replace(/\bpvtltd\b/, 'pvt ltd')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
     .split(' ')

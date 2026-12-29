@@ -165,7 +165,7 @@ function drawSummary(result) {
     notes.push(
       result.kind === 'suggest'
         ? 'The closest number is outside your filters, so we cleared them.'
-        : 'This number belongs to one company, so we cleared your filters to show it.',
+        : 'Your filters hid a company with this number, so we cleared them.',
     );
   }
   const typedStatus = result.notes.find((n) => (n.type === 'conflict' && n.field === 'status') || n.statuses?.length === 1);
@@ -191,7 +191,10 @@ function drawResults(result) {
   const parts = [];
   if (result.message) parts.push(message(result));
   if (result.companies.length) parts.push(table(result));
-  ui.results.innerHTML = parts.join('');
+  const html = parts.join('');
+  if (html === drawResults.last) return; // "Private Lim" and "Private Limi" give the same rows
+  drawResults.last = html;
+  ui.results.innerHTML = html;
 }
 
 /** Plain text: escape it before drawing. */
