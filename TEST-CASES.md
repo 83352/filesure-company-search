@@ -25,7 +25,7 @@ Expected answers marked DRAFT were proposed by the AI and are waiting for review
 | A13 ★ | `Manthan Logistics Karnataka` | State typed in the search box | Karnataka is treated as the state: Manthan Logistics in Karnataka. The page says "Showing only companies in Karnataka" |
 | A14 ★ | `Manthan Logistics 1997` | Year typed in the search box | DRAFT: 1997 is treated as the year: Manthan Logistics created in 1997. The page says "registered in 1997" |
 | A15 ★ | `Harbourly Agro P`, then `Pr` | P could be Private, Packaging or Parvatiya | The same 3 companies all the way through "Private Limited": an ending, even half typed, changes the order but never removes a company |
-| A16 | `Kaveriya Trading Private Limited` | The ending decides only the order, so is it highlighted? | Every typed word that matches is highlighted, including Private Limited. A name where only the ending matches is not |
+| A16 | `Kaveriya Trading Private Limited` | The ending decides only the order, so is it highlighted? | Every typed word that matches is highlighted, including Private Limited. A name where only the ending matches is not. Under "exactly this name" nothing is, as every word would be |
 | A17 | `Manthan active`, `Manthan struck off` | Status typed in the search box | DRAFT: Treated as the status, like a typed state, and the page says so |
 | A18 ★ | `Manthan not active`, `Manthan inactive` | Reading only "active" would show the opposite | Manthan companies with any other status, and the page says "not Active". Works for every status, and for states: `Manthan not in Kerala` |
 | A19 ★ | `Manthan Logistics 100685` | A name and part of a company number together | Only the company that has both. If the two don't belong together, say so, then show the company with that number and the companies with that name |
@@ -80,7 +80,7 @@ Expected answers marked DRAFT were proposed by the AI and are waiting for review
 | E2 ★ | 2 × `Everline Agro Private Limited`, both Gujarat, both 1987 | Even the year is the same; status and full date differ | DRAFT: Both shown; status, month and number separate them |
 | E3 ★ | An active and a struck-off company share a name | Which comes first? | Best name match always comes first. Between equal matches: Active, Under Liquidation, Amalgamated, Strike Off |
 | E4 ★ | Which details show on every result? | Too few is risky, too many is cluttered | Name, company number, old name if any, state in full, mm/yyyy, status |
-| E5 ★ | What happens when a result is clicked? | The brief doesn't ask for a details page | Popup with all details, two to a row, capital, buttons to copy the number or the name and number, and same-name companies with their old name and capital. Full screen on phone; Back closes it. After opening a same-name company, Back or "Previous company" returns to the one before |
+| E5 ★ | What happens when a result is clicked? | The brief doesn't ask for a details page | All details with capital, buttons to copy the number or the name and number, and same-name companies with their old name and capital. On a laptop they open beside the list, which stays where it was with the row marked; clicking another row swaps them. On a tablet they slide over the list, on a phone they fill the screen. Back closes them. After opening a same-name company, Back or "Previous company" returns to the one before. A new search closes them only if that company is no longer in the list |
 
 ## F. Filters
 
@@ -114,8 +114,8 @@ Expected answers marked DRAFT were proposed by the AI and are waiting for review
 | # | Situation | Why it is tricky | Expected |
 |---|---|---|---|
 | H1 ★ | Results while typing, or after pressing Enter | Speed against flicker | Table updates while typing |
-| H2 | Small phone, 360 px wide | Long names, 21-character numbers, filters | DRAFT: Cards instead of a table, no sideways scrolling. State names in full. Only the search box and the count stay in view while scrolling; on a phone held sideways, nothing does |
-| H3 | Keyboard only | Must reach everything, with visible focus | DRAFT: Everything reachable by keyboard; Esc closes the popup. Up and Down move through results, `/` jumps to the search box |
+| H2 | Small phone, 360 px wide | Long names, 21-character numbers, filters | DRAFT: Cards instead of columns, also on a laptop when the list has little room. No sideways scrolling. A long search wraps, so all of it can be read. State names in full. Only the search box and the count stay in view while scrolling; on a phone held sideways, nothing does |
+| H3 | Keyboard only | Must reach everything, with visible focus | DRAFT: Everything reachable by keyboard; Esc closes the details. Up and Down move through results, also from a company opened beside the list, `/` jumps to the search box |
 | H4 | Screen reader | Must announce the number of results | DRAFT: Result count is announced after typing pauses |
 | H5 ★ | Refresh, Back button, or sharing a link | Are the search and filters kept? | Search and filters stay in the page link, with a "Clear search and filters" button. Last 5 searches shown on clicking the search box, saved on that device only, with "Clear". Back returns to the last search that was used (Enter, copy or opening a company). The browser tab is named after the search or company |
 | H6 ★ | 65 results | Show all, pages, or "show more"? | Show all, the user scrolls |

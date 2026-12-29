@@ -32,7 +32,7 @@ It doesn't guess the one company someone means. It shows the companies they coul
 Current behaviour is recorded in `TEST-CASES.md`; cases marked DRAFT there are not yet confirmed.
 
 - Results update while typing. With nothing typed, the full list can be browsed and filtered.
-- Selecting a company opens a popup with its full details, buttons to copy its number or its name and number, and any companies with the same name.
+- Selecting a company opens its full details, beside the list on a laptop and over it on a tablet or phone, buttons to copy its number or its name and number, and any companies with the same name.
 - The page address holds the search, so refresh, Back and shared links keep it. The last 5 searches stay on the device and can be cleared.
 - Typed states, statuses, years and cities are understood. The page says when it corrected or narrowed a search.
 - Search runs in the browser on 600 rows. The full MCA register would need a search server.

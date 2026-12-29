@@ -9,11 +9,12 @@ import * as recent from './recent.js';
 
 const $ = (id) => document.getElementById(id);
 const ui = Object.fromEntries(
-  ['query', 'state', 'status', 'notes', 'summary', 'total', 'reset', 'results', 'announce', 'details', 'recent', 'form', 'toolbar', 'searchbar'].map((id) => [id, $(id)]),
+  ['query', 'state', 'status', 'notes', 'total', 'reset', 'results', 'announce', 'details', 'recent', 'form', 'panel', 'searchbar'].map((id) => [id, $(id)]),
 );
 const GROUP_PREVIEW = 5;
 const OPEN_GROUP_PREVIEW = 3; // shorter, so the headings below a group that starts open stay in view
 const TITLE = document.title;
+const wide = matchMedia('(min-width: 64rem)'); // room for the details beside the list; must match styles.css
 
 let companies = [];
 let search = null;
@@ -71,9 +72,10 @@ function address(company) {
 
 // ---------- Drawing the results ----------
 
-function update({ fromHistory = false } = {}) {
+function update({ fromHistory = false, newSearch = false } = {}) {
   $('clear-query').hidden = !ui.query.value;
-  $('shortcut').hidden = Boolean(ui.query.value);
+  $('search-icon').toggleAttribute('hidden', Boolean(ui.query.value));
+  fitQuery();
   if (!search) return;
   const result = search(ui.query.value, { state: ui.state.value, status: ui.status.value });
   if (result.filtersReset) {
@@ -83,14 +85,25 @@ function update({ fromHistory = false } = {}) {
   drawFilters(result.counts, result.notes);
   drawSummary(result);
   drawResults(result);
-  const next = address(new URLSearchParams(location.search).get('company'));
+  let company = new URLSearchParams(location.search).get('company');
+  const left = newSearch && company && !result.companies.some((c) => c.number === company);
+  if (left) company = null; // the open company isn't in the new list, so its details would mislead
+  const next = address(company);
   if (searchDone && !fromHistory && next !== location.pathname + location.search) {
     history.pushState(null, '', next); // Back returns to the search that was used
     searchDone = false;
   } else {
-    history.replaceState(history.state, '', next);
+    history.replaceState(left ? null : history.state, '', next);
   }
-  nameTab();
+  if (left) syncDetails();
+  else if (!company) nameTab();
+  markOpen();
+}
+
+/** The search box grows with a long name, so the whole of it can be read. */
+function fitQuery() {
+  ui.query.style.height = 'auto';
+  ui.query.style.height = `${ui.query.scrollHeight}px`;
 }
 
 /** Tells browser tabs, bookmarks and history entries apart. */
@@ -165,7 +178,7 @@ function drawSummary(result) {
   ui.total.textContent = result.message ? '' : plural(result.companies.length);
   ui.reset.hidden = Boolean(result.message) || !(ui.query.value || ui.state.value || ui.status.value);
   $('total-bar').hidden = Boolean(result.message);
-  ui.summary.hidden = Boolean(result.message) && !notes.length;
+  ui.notes.hidden = !notes.length;
 
   // Wait for a pause in typing before a screen reader announces the count.
   clearTimeout(drawSummary.timer);
@@ -230,6 +243,8 @@ function table({ kind, groups, highlight, differences }) {
   // group that matches the full name: it is the likeliest answer, so its first rows show.
   const canClose = groups.length > 1 && !groups[0].fixed;
   const isOpen = (group) => !canClose || Boolean(group.open) !== toggledGroups.has(group.title);
+  // Under "exactly this name" every word matches, so marking them all would mark nothing.
+  const isExact = (group) => group.fixed && group === groups[0];
   const body = groups.map((group) => {
     const count = group.companies.length;
     const preview = canClose && group.open ? OPEN_GROUP_PREVIEW : GROUP_PREVIEW;
@@ -245,7 +260,7 @@ function table({ kind, groups, highlight, differences }) {
     const more = isFull || !isOpen(group)
       ? ''
       : `<tr class="more" role="row"><td colspan="4" role="cell"><button type="button" class="link" data-more="${escape(group.title)}">Show all ${group.companies.length}</button></td></tr>`;
-    return `<tbody role="rowgroup">${heading}${shown.map((c) => row(c, highlight, differences[c.number])).join('')}${more}</tbody>`;
+    return `<tbody role="rowgroup">${heading}${shown.map((c) => row(c, isExact(group) ? [] : highlight, differences[c.number])).join('')}${more}</tbody>`;
   });
   // Roles are written out because the phone layout changes how the table is displayed.
   const columns = groups.some(isOpen) ? '' : ' class="sr-only"'; // no rows yet, so no column names
@@ -262,8 +277,8 @@ function row(c, highlight, difference) {
       ${c.oldName ? `<div class="former">Formerly ${marked(c.oldName, highlight)}</div>` : ''}
       <div class="number"><span>${number}</span>${copyButton(c.number)}</div>
       ${difference ? `<div class="difference">${differenceText(difference)}</div>` : ''}</td>
-    <td role="cell">${escape(c.state)}</td>
-    <td role="cell">${monthYear(c.incorporated)}</td>
+    <td role="cell" class="state-cell">${escape(c.state)}</td>
+    <td role="cell" class="date-cell">${monthYear(c.incorporated)}</td>
     <td role="cell" class="status-cell">${statusTag(c.status)}</td></tr>`;
 }
 
@@ -303,11 +318,11 @@ function drawDetails(c) {
   const twins = companies.filter((o) => o !== c && toWords(o.name).join(' ') === key);
   const facts = [
     ['Company number', `<span class="number"><span data-number>${escape(c.number)}</span>${copyButton(c.number)}</span>`],
-    ['Status', `${statusTag(c.status)}<small>${STATUS_MEANING[c.status]}</small>`],
+    ['Status', `${statusTag(c.status)} <small>${STATUS_MEANING[c.status]}</small>`],
     ['State', escape(c.state)],
     ['Registered on', longDate(c.incorporated)],
     ['Company type', c.number.slice(12, 15) === 'PLC' ? 'Public limited' : 'Private limited'],
-    ['Paid-up capital', `${rupees(c.capital)}<small>₹${c.capital.toLocaleString('en-IN')} paid in by shareholders</small>`],
+    ['Paid-up capital', `${rupees(c.capital)} <small>₹${c.capital.toLocaleString('en-IN')} paid in by shareholders</small>`],
   ];
   $('details-content').innerHTML = `
     <div class="details-head"><div>${history.state?.previous ? `<button type="button" class="link previous" data-previous>${icon('back')}Previous company</button>` : ''}
@@ -315,32 +330,74 @@ function drawDetails(c) {
       ${c.oldName ? `<p class="former">Formerly ${escape(c.oldName)}</p>` : ''}</div>
       <button type="button" class="icon-button" data-close aria-label="Close">${icon('close')}</button></div>
     <div class="details-body"><dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
-      <button type="button" class="button quiet copy-both" data-copy="${escape(`${c.name}, ${c.number}`)}" data-what="Name and number">${icon('copy')}Copy name and number</button>
+      <button type="button" class="button copy-both" data-copy="${escape(`${c.name}, ${c.number}`)}" data-what="Name and number">${icon('copy')}Copy name and number</button>
       ${twins.length ? `<section class="twins"><h3>${twins.length === 1 ? 'Another company has' : `${twins.length} other companies have`} this name</h3><ul>${twins
-        .map((t) => `<li><button type="button" data-company="${escape(t.number)}"><strong>${escape(t.state)}, ${monthYear(t.incorporated)}</strong>${t.oldName ? `<small>Formerly ${escape(t.oldName)}</small>` : ''}<small>${escape(t.number)}</small><small>Paid-up capital ${rupees(t.capital)}</small>${statusTag(t.status)}</button></li>`)
+        .map((t) => `<li><button type="button" data-company="${escape(t.number)}"><strong>${escape(t.state)}, ${monthYear(t.incorporated)}</strong>${statusTag(t.status)}${t.oldName ? `<small>Formerly ${escape(t.oldName)}</small>` : ''}<small>${escape(t.number)}</small><small>Paid-up capital ${rupees(t.capital)}</small></button></li>`)
         .join('')}</ul></section>` : ''}</div>`;
 }
 
-/** Shows or hides the popup so that it matches the page address. */
+/** Shows or hides the details so that they match the page address: beside the list, or over it on a small screen. */
 function syncDetails() {
   const number = new URLSearchParams(location.search).get('company');
   const company = companies.find((c) => c.number === number);
+  const wasIn = ui.details.contains(document.activeElement);
+  const last = ui.details.dataset.shown;
   if (!company) {
-    if (ui.details.open) ui.details.close();
+    if (ui.details.open) keepInPlace(last, () => ui.details.close());
+    delete ui.details.dataset.shown;
+    markOpen();
+    if (wasIn) rowOf(last)?.querySelector('.name').focus({ preventScroll: true });
     nameTab();
     return;
   }
   drawDetails(company);
+  ui.details.dataset.shown = company.number;
   nameTab(company);
-  if (ui.details.open) $('details-name').focus(); // the content was replaced, so say what it is now
-  else ui.details.showModal();
+  if (ui.details.open) $('details-name').focus({ preventScroll: true }); // the content was replaced, so say what it is now
+  else keepInPlace(company.number, showDetails);
+  markOpen();
   ui.details.scrollTop = 0;
 }
 
-function openCompany(number) {
-  // Back returns to the previous company if there was one, and otherwise closes the popup.
-  // `popup` counts the steps, so that closing can undo them all at once.
-  history.pushState({ popup: (history.state?.popup ?? 0) + 1, previous: ui.details.open }, '', address(number));
+function showDetails() {
+  $('shell').classList.toggle('beside', wide.matches);
+  if (wide.matches) ui.details.show();
+  else ui.details.showModal();
+}
+
+const rowOf = (number) => ui.results.querySelector(`.row[data-company="${number}"]`);
+const isOver = () => ui.details.matches(':modal');
+
+/** The list gets narrower or wider, so its rows move. Keep the chosen one where it was on the screen. */
+function keepInPlace(number, change) {
+  const before = rowOf(number)?.getBoundingClientRect().top;
+  change();
+  if (!ui.details.open) $('shell').classList.remove('beside');
+  if (before === undefined || before < 0 || before > innerHeight) return;
+  window.scrollBy({ top: rowOf(number).getBoundingClientRect().top - before, behavior: 'instant' });
+}
+
+/** Marks the row whose details are open. */
+function markOpen() {
+  const number = ui.details.dataset.shown;
+  for (const row of ui.results.querySelectorAll('.row')) {
+    const isThis = row.dataset.company === number;
+    row.classList.toggle('open', isThis);
+    if (isThis) row.querySelector('.name').setAttribute('aria-current', 'true');
+    else row.querySelector('.name').removeAttribute('aria-current');
+  }
+}
+
+function openCompany(number, fromDetails) {
+  if (number === ui.details.dataset.shown) return;
+  if (ui.details.open && !fromDetails) {
+    // Going down the list with the details beside it: one step, so Back closes them.
+    history.replaceState(history.state && { ...history.state, previous: false }, '', address(number));
+  } else {
+    // Back returns to the previous company if there was one, and otherwise closes the details.
+    // `popup` counts the steps, so that closing can undo them all at once.
+    history.pushState({ popup: (history.state?.popup ?? 0) + 1, previous: ui.details.open }, '', address(number));
+  }
   remember();
   syncDetails();
 }
@@ -390,7 +447,7 @@ function setQuery(text) {
 /** Draws a new search. The page stays where it was, so offer a way up when the best matches are out of view. */
 function searchAgain() {
   closeGroups();
-  update();
+  update({ newSearch: true });
   const found = ui.results.querySelector('.row, .group');
   $('to-best').lastElementChild.textContent = ui.results.querySelector('.message') ? 'Suggestions above' : 'Best matches above';
   $('to-best').hidden = !found || !resultsStartHidden();
@@ -429,7 +486,7 @@ async function copy(button) {
   } catch {
     copied = copyTheOldWay(text, button);
   }
-  if (!ui.details.open) remember();
+  if (!isOver()) remember();
 
   const before = button.innerHTML;
   const label = button.getAttribute('aria-label');
@@ -476,12 +533,13 @@ function selectNumber(button) {
 
 /** Text outside an open popup is hidden from screen readers, so the popup has its own line. */
 function announce(text) {
-  const line = ui.details.open ? $('details-announce') : ui.announce;
+  const line = isOver() ? $('details-announce') : ui.announce;
   line.textContent = '';
   setTimeout(() => (line.textContent = text), 50);
 }
 
 ui.query.addEventListener('input', () => {
+  if (/[\r\n]/.test(ui.query.value)) ui.query.value = ui.query.value.replace(/\s*[\r\n]+\s*/g, ' '); // pasted over several lines
   tooLong = ui.query.value.length > MAX_QUERY;
   if (tooLong) ui.query.value = ui.query.value.slice(0, MAX_QUERY);
   searchAgain();
@@ -490,7 +548,14 @@ ui.query.addEventListener('input', () => {
 ui.query.addEventListener('focus', toggleRecent);
 ui.query.addEventListener('click', toggleRecent);
 ui.query.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') ui.recent.hidden = true;
+  if (e.key === 'Escape' && !ui.recent.hidden) {
+    ui.recent.hidden = true;
+    e.stopPropagation(); // the first Esc is for the list of searches, not the details
+  }
+  if (e.key === 'Enter' && !e.isComposing) {
+    e.preventDefault(); // the box can wrap, but a search is one line
+    ui.form.requestSubmit();
+  }
 });
 $('searchbox').addEventListener('focusout', (e) => {
   if (!e.currentTarget.contains(e.relatedTarget)) ui.recent.hidden = true;
@@ -528,16 +593,23 @@ ui.details.addEventListener('cancel', (e) => {
 
 ui.details.addEventListener('close', () => {
   // A second Esc closes the popup without asking, so bring the address back in line.
-  if (new URLSearchParams(location.search).has('company')) closeCompany();
+  if (!ui.details.open && new URLSearchParams(location.search).has('company')) closeCompany();
 });
+
+// The window was resized or the tablet turned: move the open details beside or over the list.
+function fitDetails() {
+  if (!ui.details.open || isOver() !== wide.matches) return;
+  ui.details.close();
+  showDetails();
+}
 
 document.addEventListener('click', (e) => {
   const hit = (selector) => e.target.closest(selector);
   let el;
   if ((el = hit('[data-copy]'))) copy(el);
-  else if (e.target === ui.details || hit('[data-close]')) closeCompany();
+  else if ((e.target === ui.details && isOver()) || hit('[data-close]')) closeCompany();
   else if ((el = hit('[data-company]'))) {
-    if (!String(getSelection())) openCompany(el.dataset.company); // don't open while selecting text
+    if (!String(getSelection())) openCompany(el.dataset.company, ui.details.contains(el)); // don't open while selecting text
   } else if ((el = hit('[data-more]'))) {
     const at = [...ui.results.querySelectorAll('.name, [data-more]')].indexOf(el);
     fullGroups.add(el.dataset.more);
@@ -568,20 +640,26 @@ document.addEventListener('click', (e) => {
 
 // Up and Down move through the results or recent searches, and / jumps to the search box.
 document.addEventListener('keydown', (e) => {
-  if (ui.details.open || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (isOver() || e.ctrlKey || e.metaKey || e.altKey) return;
   const at = document.activeElement;
+  if (e.key === 'Escape' && ui.details.open) closeCompany();
   if (e.key === '/' && !at.matches('input, select, textarea')) {
     e.preventDefault();
     ui.query.focus({ preventScroll: true });
     ui.query.select();
   }
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-  const inResults = ui.results.contains(at);
+  // In a long search that wraps, Up and Down first move within the box.
+  if (at === ui.query && ui.query.value && e.key === 'ArrowDown' && ui.query.selectionEnd < ui.query.value.length) return;
+  // With details open beside the list, Up and Down go on from the company they belong to.
+  const inDetails = at.id === 'details-name' && rowOf(ui.details.dataset.shown);
+  const inResults = ui.results.contains(at) || inDetails;
   if (at !== ui.query && !inResults && !ui.recent.contains(at)) return;
   const stops = ui.recent.hidden
     ? [...ui.results.querySelectorAll('.name, [data-group], [data-more]')]
     : [...ui.recent.querySelectorAll('[data-recent]')];
-  const current = stops.indexOf(at.closest('.row')?.querySelector('.name') ?? at);
+  const row = inDetails || at.closest('.row');
+  const current = stops.indexOf(row?.querySelector('.name') ?? at);
   if (current < 0 && e.key === 'ArrowUp') return;
   e.preventDefault();
   if (e.key === 'ArrowDown') stops[current + 1]?.focus();
@@ -591,12 +669,21 @@ document.addEventListener('keydown', (e) => {
 
 // ---------- What stays in view while scrolling ----------
 
-// A laptop keeps the whole toolbar, a phone only the search box and the count, a very short screen nothing.
-const stickyParts = [ui.toolbar, ui.searchbar, $('total-bar')];
-const stickyHeight = () =>
-  stickyParts.filter((part) => getComputedStyle(part).position === 'sticky').reduce((sum, part) => sum + part.offsetHeight, 0);
+// A tablet or small laptop keeps the blue bar, a phone only the search box and the count. On a wide
+// screen the blue panel is beside the list, so it covers nothing. A very short screen keeps nothing.
+const stickyParts = [ui.panel, ui.searchbar, $('total-bar')];
+function stickyHeight() {
+  const band = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--band')) || 0; // the blue edge along the top
+  return stickyParts.reduce((sum, part) => {
+    const { position, top } = getComputedStyle(part);
+    if (position !== 'sticky' || part.offsetWidth < innerWidth / 2) return sum;
+    return sum + part.offsetHeight + Math.min(0, parseFloat(top)); // part of the bar scrolls away
+  }, band);
+}
 
 const measure = new ResizeObserver(() => {
+  fitQuery();
+  fitDetails();
   document.documentElement.style.setProperty('--sticky-height', `${stickyHeight()}px`);
   document.documentElement.style.setProperty('--searchbar-height', `${ui.searchbar.offsetHeight}px`);
 });

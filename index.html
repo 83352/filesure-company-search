@@ -2,14 +2,18 @@
 <html lang="en-IN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Company search | FileSure</title>
   <meta name="description" content="Find a company by name, old name or company number, even with a spelling mistake.">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#123a6b">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
-  <link rel="preload" href="assets/geist.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/hind/hind-400-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="src/styles.css">
   <script type="module" src="src/app.js"></script>
+  <link rel="modulepreload" href="src/search.js">
+  <link rel="modulepreload" href="src/data.js">
+  <link rel="modulepreload" href="src/text.js">
+  <link rel="modulepreload" href="src/recent.js">
 </head>
 <body>
   <svg hidden>
@@ -25,47 +29,44 @@
 
   <a class="skip" href="#results">Skip to results</a>
 
-  <header class="masthead wrap">
-    <div class="title"><h1>Company search</h1><span class="brand">FileSure</span></div>
-    <p>Search by name, old name or company number. Spelling mistakes are fine.</p>
-  </header>
-
-  <main>
-    <div class="toolbar" id="toolbar">
-      <form class="wrap controls" id="form" role="search">
-        <div class="searchbar" id="searchbar"><div class="searchbox" id="searchbox">
-          <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
-          <input id="query" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"
-            aria-label="Company name, old name or company number" aria-describedby="notes" aria-keyshortcuts="/" placeholder="Name, old name or company number">
-          <kbd id="shortcut" aria-hidden="true" title="Press / to search">/</kbd>
-          <button type="button" class="icon-button" id="clear-query" aria-label="Clear the search box" hidden><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
-          <div class="recent" id="recent" hidden></div>
-        </div></div>
-        <div class="filters"><div class="select">
-          <select id="state" aria-label="State"></select>
-          <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+  <div class="shell" id="shell">
+    <header class="panel" id="panel">
+      <div class="title"><span class="brand">FileSure</span><h1>Company search</h1></div>
+      <form class="controls" id="form" role="search">
+        <div class="searchbar" id="searchbar">
+          <label for="query">Name, old name or company number</label>
+          <div class="searchbox" id="searchbox">
+            <textarea id="query" rows="1" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"
+              aria-describedby="notes" aria-keyshortcuts="/" placeholder="Name or number"></textarea>
+            <button type="button" class="icon-button" id="clear-query" aria-label="Clear the search box" hidden><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+            <svg class="icon" id="search-icon" aria-hidden="true"><use href="#i-search"/></svg>
+            <div class="recent" id="recent" hidden></div>
+          </div>
         </div>
-        <div class="select">
-          <select id="status" aria-label="Status"></select>
-          <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
-        </div></div>
+        <div class="filter">
+          <label for="state">State</label>
+          <div class="select"><select id="state"><option value="">All states</option></select><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></div>
+        </div>
+        <div class="filter">
+          <label for="status">Status</label>
+          <div class="select"><select id="status"><option value="">All statuses</option></select><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></div>
+        </div>
       </form>
-      <div class="wrap summary" id="summary">
-        <div id="notes"></div>
-        <div class="total" id="total-bar"><span id="total"></span><button type="button" class="link" id="reset" hidden>Clear search and filters</button></div>
-      </div>
-    </div>
+      <div class="total" id="total-bar"><span id="total"></span><button type="button" class="link" id="reset" hidden>Clear search and filters</button></div>
+    </header>
 
-    <button type="button" class="to-best" id="to-best" hidden><svg class="icon" aria-hidden="true"><use href="#i-up"/></svg><span></span></button>
+    <main>
+      <button type="button" class="to-best" id="to-best" hidden><svg class="icon" aria-hidden="true"><use href="#i-up"/></svg><span></span></button>
+      <div class="notes" id="notes"></div>
+      <section id="results" tabindex="-1" aria-label="Results"></section>
+      <p class="sr-only" id="announce" role="status"></p>
+      <noscript><p class="notes">This page needs JavaScript to search the company list.</p></noscript>
+    </main>
 
-    <section class="wrap" id="results" tabindex="-1" aria-label="Results"></section>
-    <p class="sr-only" id="announce" role="status"></p>
-    <noscript><p class="wrap">This page needs JavaScript to search the company list.</p></noscript>
-  </main>
-
-  <dialog id="details" aria-labelledby="details-name">
-    <div id="details-content"></div>
-    <p class="sr-only" id="details-announce" role="status"></p>
-  </dialog>
+    <dialog id="details" aria-labelledby="details-name">
+      <div id="details-content"></div>
+      <p class="sr-only" id="details-announce" role="status"></p>
+    </dialog>
+  </div>
 </body>
 </html>
